@@ -1,6 +1,6 @@
 import TacheCard from "@/components/Tachecard";
 import { COULEURS } from "@/styles/couleurs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Text,
   StyleSheet,
@@ -11,44 +11,90 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { deleteTache, getAllTaches, updateTache } from "@/services/api";
-import { Tache } from "@/types/tache";
+import { Tache, EvenementTempsReel } from "@/types/tache";
 import { useFocusEffect } from "@react-navigation/native";
+import { useSecousse } from "@/hooks/useSecousse";
+import { useRealTime } from "@/hooks/useRealTime";
+import { useOpenNotification } from "@/hooks/useOpenNotification";
+import { cancelReminder } from "@/services/notification";
 
 export default function AccueilScreen({ navigation }: any) {
   const [taches, setTaches] = useState<Tache[]>([]);
   const [chargement, setChargement] = useState<boolean>(true);
   const [erreur, setErreur] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(false);
+  const [bandeau, setBandeau] = useState<string | null>(null);
+  const minuteurBandeau = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const chargerTaches = useCallback(async () => {
+    try {
+      setErreur(null);
+      setTaches(await getAllTaches());
+    } catch {
+      setErreur("Erreur de chargement");
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      chargerTaches().finally(() => setChargement(false));
+    }, [chargerTaches]),
+  );
 
   async function onRefresh() {
     setRefresh(true);
     const data = await getAllTaches();
-    setTaches(data);
     setRefresh(false);
   }
-  useFocusEffect(
-    useCallback(() => {
-      setChargement(true);
-      getAllTaches()
-        .then(setTaches)
-        .catch(() => setErreur("Erreur de chargement"))
-        .finally(() => setChargement(false));
-    }, []),
-  );
-  const handleDelete = (id: number) => {
-    deleteTache(id);
-    setTaches((prevTaches) => prevTaches.filter((tache) => tache.id !== id));
+
+  const afficherBandeau = useCallback((texte: string) => {
+    setBandeau(texte);
+    if (minuteurBandeau.current) clearTimeout(minuteurBandeau.current);
+    minuteurBandeau.current = setTimeout(() => setBandeau(null), 2000);
+  }, []);
+
+  const rafraichir = useCallback(async () => {
+    await chargerTaches();
+    afficherBandeau("↻ Secousse détectée — liste rafraîchie");
+  }, [chargerTaches, afficherBandeau]);
+  useSecousse(rafraichir);
+
+  useOpenNotification(navigation);
+
+  const appliquerEvenement = useCallback((ev: EvenementTempsReel) => {
+    switch (ev.type) {
+      case "tache_creee":
+        setTaches((prev) =>
+          prev.some((t) => t.id === ev.tache.id) ? prev : [ev.tache, ...prev],
+        );
+        break;
+      case "tache_modifiee":
+        setTaches((prev) =>
+          prev.map((t) => (t.id === ev.tache.id ? { ...t, ...ev.tache } : t)),
+        );
+        if (ev.tache.terminee) cancelReminder(ev.tache.id);
+        break;
+      case "tache_supprimee":
+        setTaches((prev) => prev.filter((t) => t.id !== ev.tache.id));
+        cancelReminder(ev.tache.id);
+        break;
+    }
+  }, []);
+  const connecte = useRealTime(appliquerEvenement);
+
+  const handleDelete = async (id: number) => {
+    setTaches((prev) => prev.filter((t) => t.id !== id));
+    await cancelReminder(id);
+    deleteTache(id).catch(() => chargerTaches());
   };
 
-  const handleCheck = (id: number) => {
-    updateTache(id, {
-      terminee: !taches.find((tache) => tache.id === id)?.terminee,
-    });
-    setTaches(
-      taches.map((tache) =>
-        tache.id === id ? { ...tache, terminee: !tache.terminee } : tache,
-      ),
+  const handleCheck = async (id: number) => {
+    const terminee = !taches.find((t) => t.id === id)?.terminee;
+    setTaches((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, terminee } : t)),
     );
+    if (terminee) await cancelReminder(id);
+    updateTache(id, { terminee }).catch(() => chargerTaches());
   };
 
   if (chargement) {
@@ -63,6 +109,15 @@ export default function AccueilScreen({ navigation }: any) {
         <Text style={styles.title}>TaskFlow</Text>
         <Text style={styles.subtitle}>Vos tâches du moment</Text>
       </View>
+      <Text
+        style={[
+          styles.statut,
+          { backgroundColor: connecte ? "#E3F5E6" : "#FDECEC" },
+        ]}
+      >
+        {connecte ? "● Temps réel connecté" : "○ Reconnexion…"}
+      </Text>
+      {bandeau && <Text style={styles.bandeau}>{bandeau}</Text>}
       <View style={styles.button}>
         <Button
           title="Ajouter une tâche"
@@ -116,5 +171,17 @@ const styles = StyleSheet.create({
     width: "40%",
     alignSelf: "center",
     padding: 10,
+  },
+  statut: {
+    textAlign: "center",
+    paddingVertical: 4,
+    fontSize: 12,
+    color: "#2E7D32",
+  },
+  bandeau: {
+    textAlign: "center",
+    padding: 8,
+    backgroundColor: COULEURS.primaire,
+    color: "white",
   },
 });

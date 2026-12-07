@@ -1,13 +1,17 @@
 require("dotenv").config();
 
+const http = require("http");
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const tachesRouter = require("./routes/taches");
+const { initRealTime } = require("./realTime");
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.get("/", (req, res) => {
   res.json({ message: "API TaskFlow en ligne" });
@@ -15,6 +19,9 @@ app.get("/", (req, res) => {
 
 app.use("/api/taches", tachesRouter);
 
-app.listen(process.env.PORT || 3000, () => {
+const server = http.createServer(app);
+initRealTime(server);
+
+server.listen(process.env.PORT || 3000, () => {
   console.log("API TaskFlow démarrée");
 });

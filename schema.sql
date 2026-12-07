@@ -20,6 +20,11 @@ CREATE TABLE taches (
     date_creation DATETIME DEFAULT CURRENT_TIMESTAMP,
     utilisateur_id INT NOT NULL,
     categorie_id INT,
+    latitude DECIMAL(10, 8) NULL,
+    longitude DECIMAL(11, 8) NULL,
+    adresse VARCHAR(255) NULL,
+    photo_url VARCHAR(255) NULL,
+    date_echeance DATETIME NULL,
     FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs (id),
     FOREIGN KEY (categorie_id) REFERENCES categories (id)
 );

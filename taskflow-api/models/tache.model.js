@@ -14,16 +14,48 @@ exports.getById = async (id) => {
 
 exports.create = async (tache) => {
   const [result] = await pool.query(
-    "INSERT INTO taches (titre, categorie_id, utilisateur_id) VALUES (?, ?, ?)",
-    [tache.titre, tache.categorie_id, tache.utilisateur_id],
+    "INSERT INTO taches (titre, categorie_id, utilisateur_id, latitude, longitude, adresse, date_echeance) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [
+      tache.titre,
+      tache.categorie_id,
+      tache.utilisateur_id,
+      tache.latitude ?? null,
+      tache.longitude ?? null,
+      tache.adresse ?? null,
+      tache.date_echeance ?? null,
+    ],
   );
   return result.insertId;
 };
 
 exports.update = async (id, tache) => {
+  const champs = [];
+  const valeurs = [];
+  for (const cle of [
+    "titre",
+    "terminee",
+    "date_echeance",
+    "latitude",
+    "longitude",
+    "adresse",
+  ]) {
+    if (tache[cle] !== undefined) {
+      champs.push(`${cle} = ?`);
+      valeurs.push(tache[cle]);
+    }
+  }
+  if (champs.length === 0) return 0;
   const [result] = await pool.query(
-    "UPDATE taches SET terminee = ? WHERE id = ?",
-    [tache.terminee, id],
+    `UPDATE taches SET ${champs.join(", ")} WHERE id = ?`,
+    [...valeurs, id],
+  );
+  return result.affectedRows;
+};
+
+exports.updatePhoto = async (id, photoUrl) => {
+  const [result] = await pool.query(
+    "UPDATE taches SET photo_url = ? WHERE id = ?",
+    [photoUrl, id],
   );
   return result.affectedRows;
 };

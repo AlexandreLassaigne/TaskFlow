@@ -1,7 +1,10 @@
 import axios from "axios";
 
+export const URL_SERVEUR = `http://${process.env.EXPO_PUBLIC_API_HOST}:3000`;
+export const URL_WS = `ws://${process.env.EXPO_PUBLIC_API_HOST}:3000`;
+
 const api = axios.create({
-  baseURL: `http://${process.env.EXPO_PUBLIC_API_HOST}:3000/api`,
+  baseURL: `${URL_SERVEUR}/api`,
   timeout: 8000,
 });
 
@@ -19,6 +22,21 @@ export const create = async (tache) => {
   const response = await api.post("/taches", tache);
   return response.data;
 };
+
+export async function sendPhoto(tacheId, photo) {
+  const donnees = new FormData();
+  donnees.append("photo", {
+    uri: photo.uri,
+    name: "photo.jpg",
+    type: "image/jpeg",
+  });
+  const { data } = await api.post(`/taches/${tacheId}/photo`, donnees, {
+    headers: { "Content-Type": "multipart/form-data" },
+    transformRequest: (d) => d,
+    timeout: 30000,
+  });
+  return data.photo_url;
+}
 
 export const updateTache = async (id, tache) => {
   const response = await api.put(`/taches/${id}`, tache);

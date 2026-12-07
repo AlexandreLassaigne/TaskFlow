@@ -32,7 +32,27 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "TaskFlow utilise votre position pour associer un lieu à vos tâches."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "TaskFlow utilise l'appareil photo pour joindre une photo à une tâche.",
+          "photosPermission": "TaskFlow accède à vos photos pour en joindre une à une tâche."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#44445A"
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
