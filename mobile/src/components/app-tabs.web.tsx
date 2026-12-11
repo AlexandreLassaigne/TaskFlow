@@ -10,6 +10,7 @@ import { Image, Pressable, View, StyleSheet, Text } from "react-native";
 
 import { Spacing } from "@/constants/theme";
 
+// Barre d'onglets utilisée sur la version web.
 export default function AppTabs() {
   return (
     <Tabs>
@@ -28,6 +29,7 @@ export default function AppTabs() {
   );
 }
 
+// Bouton d'onglet avec icône et libellé pour la version web.
 export function TabButton({
   children,
   isFocused,
@@ -46,6 +48,7 @@ export function TabButton({
   );
 }
 
+// Conteneur qui aligne les boutons d'onglets pour la version web.
 export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { URL_WS } from "@/services/api";
+import * as SecureStore from "expo-secure-store";
 
 const DELAI_MAX = 30000;
 
+// Se connecte au WebSocket de l'API, transmet chaque événement reçu et indique si la connexion est active.
 export function useRealTime(onEvenement) {
-  const [connecte, setConnecte] = useState(false);
+  const [connexionActive, setConnexionActive] = useState(false);
   const callback = useRef(onEvenement);
 
   useEffect(() => {
@@ -17,11 +19,17 @@ export function useRealTime(onEvenement) {
     let tentatives = 0;
     let actif = true;
 
-    function connecter() {
-      socket = new WebSocket(URL_WS);
+    // Ouvre le WebSocket avec le token et se reconnecte automatiquement avec un délai croissant.
+    async function connexion() {
+      const token = await SecureStore.getItemAsync("token");
+      if (!token) return;
+
+      if (!actif) return;
+
+      socket = new WebSocket(`${URL_WS}?token=${encodeURIComponent(token)}`);
       socket.onopen = () => {
         tentatives = 0;
-        setConnecte(true);
+        setConnexionActive(true);
       };
       socket.onmessage = (e) => {
         try {
@@ -30,15 +38,15 @@ export function useRealTime(onEvenement) {
       };
       socket.onerror = () => socket.close();
       socket.onclose = () => {
-        setConnecte(false);
+        setConnexionActive(false);
         if (!actif) return;
         const delai = Math.min(1000 * 2 ** tentatives, DELAI_MAX);
         tentatives++;
-        minuteur = setTimeout(connecter, delai);
+        minuteur = setTimeout(connexion, delai);
       };
     }
 
-    connecter();
+    connexion();
     return () => {
       actif = false;
       clearTimeout(minuteur);
@@ -46,5 +54,5 @@ export function useRealTime(onEvenement) {
     };
   }, []);
 
-  return connecte;
+  return connexionActive;
 }

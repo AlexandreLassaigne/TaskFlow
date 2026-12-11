@@ -7,9 +7,10 @@ import { useEffect } from "react";
 import { setupNotifications } from "./services/notification";
 
 const Stack = createNativeStackNavigator();
+// Pile de navigation de l'onglet Tâches (Accueil, Ajouter, Détail) avec initialisation des notifications.
 export default function App() {
   useEffect(() => {
-    setupNotifications().catch((e) => console.warn("Error notification", e));
+    setupNotifications().catch(() => {});
   }, []);
 
   return (

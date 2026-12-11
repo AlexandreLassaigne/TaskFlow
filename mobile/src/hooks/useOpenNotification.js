@@ -1,19 +1,21 @@
 import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
-import { getByIdTache } from "@/services/api";
+import { getTaskById } from "@/services/api";
 
 let lastProcessed = null;
 
+// Ouvre le détail de la tâche quand l'utilisateur touche une notification de rappel.
 export function useOpenNotification(navigation) {
   useEffect(() => {
+    // Charge la tâche liée à la notification et navigue vers son détail.
     async function open(response) {
       if (!response) return;
       const idNotif = response.notification.request.identifier;
-      const tacheId = response.notification.request.content.data?.tacheId;
-      if (!tacheId || idNotif === lastProcessed) return;
+      const taskId = response.notification.request.content.data?.taskId;
+      if (!taskId || idNotif === lastProcessed) return;
       lastProcessed = idNotif;
       try {
-        const task = await getByIdTache(tacheId);
+        const task = await getTaskById(taskId);
         navigation.navigate("Detail", { task });
       } catch {}
     }

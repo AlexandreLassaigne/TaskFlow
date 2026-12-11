@@ -3,6 +3,7 @@ import { useColorScheme } from "react-native";
 
 import { Colors } from "@/constants/theme";
 
+// Barre d'onglets native (Tâches, Profil) adaptée au thème clair ou sombre.
 export default function AppTabs() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === "dark" ? "dark" : "light"];

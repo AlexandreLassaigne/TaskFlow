@@ -1,4 +1,5 @@
 import { COULEURS } from "@/styles/couleurs";
+import { memo } from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 
 interface Task {
@@ -11,7 +12,8 @@ interface Task {
   onClick: (id: number) => void;
 }
 
-export default function TacheCard({ item }: { item: Task }) {
+// Affiche une tâche avec ses boutons Fait et Supprimer.
+function TaskCard({ item }: { item: Task }) {
   return (
     <Pressable style={styles.container} onPress={() => item.onClick(item.id)}>
       <View style={styles.taskInfo}>
@@ -36,6 +38,8 @@ export default function TacheCard({ item }: { item: Task }) {
     </Pressable>
   );
 }
+
+export default memo(TaskCard);
 
 const styles = StyleSheet.create({
   container: {

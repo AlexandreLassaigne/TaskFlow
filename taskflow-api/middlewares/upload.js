@@ -2,11 +2,14 @@ const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
 
-const dossier = path.join(__dirname, "..", "uploads");
-fs.mkdirSync(dossier, { recursive: true });
+const uploadDir = path.join(__dirname, "..", "uploads");
+fs.mkdirSync(uploadDir, { recursive: true });
 
-const stockage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, dossier),
+// Configure l'enregistrement des photos sur le disque du serveur.
+const storage = multer.diskStorage({
+  // Indique le dossier où enregistrer la photo reçue.
+  destination: (req, file, cb) => cb(null, uploadDir),
+  // Génère un nom de fichier unique à partir de l'id de la tâche et de l'heure d'envoi.
   filename: (req, file, cb) =>
     cb(
       null,
@@ -14,9 +17,11 @@ const stockage = multer.diskStorage({
     ),
 });
 
+// Middleware multer qui reçoit une photo de 5 Mo maximum et refuse les fichiers qui ne sont pas des images.
 module.exports = multer({
-  storage: stockage,
+  storage,
   limits: { fileSize: 5 * 1024 * 1024 },
+  // Accepte le fichier seulement si c'est une image.
   fileFilter: (req, file, cb) =>
     file.mimetype.startsWith("image/")
       ? cb(null, true)

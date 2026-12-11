@@ -1,27 +1,31 @@
 const { WebSocketServer, WebSocket } = require("ws");
 
+const jwt = require("jsonwebtoken");
+
 let wss = null;
 
-function initRealTime(serveur) {
-  wss = new WebSocketServer({ server: serveur });
-  wss.on("connection", (socket) => {
-    console.log(`[serveur] client connecté (${wss.clients.size} au total)`);
-    socket.on("close", () =>
-      console.log(`[serveur] client déconnecté (${wss.clients.size} au total)`),
+// Démarre le serveur WebSocket et associe chaque connexion à l'utilisateur de son token.
+function initRealTime(server) {
+  wss = new WebSocketServer({ server: server });
+  wss.on("connection", (socket, req) => {
+    const token = new URL(req.url, "http://localhost").searchParams.get(
+      "token",
     );
+    try {
+      socket.userId = jwt.verify(token, process.env.JWT_SECRET).id;
+    } catch {
+      socket.close();
+    }
   });
-  console.log("[serveur] WebSocket prêt");
 }
 
-function diffuser(evenement) {
+// Envoie un événement temps réel à toutes les connexions ouvertes d'un utilisateur.
+function broadcast(event, userId) {
   if (!wss) return;
-  const message = JSON.stringify(evenement);
+  const message = JSON.stringify(event);
   wss.clients.forEach((c) => {
-    if (c.readyState === WebSocket.OPEN) c.send(message);
+    if (c.readyState === WebSocket.OPEN && c.userId === userId) c.send(message);
   });
-  console.log(
-    `[serveur] « ${evenement.type} » → diffusion à ${wss.clients.size} clients`,
-  );
 }
 
-module.exports = { initRealTime, diffuser };
+module.exports = { initRealTime, broadcast };

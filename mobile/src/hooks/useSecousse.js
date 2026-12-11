@@ -1,17 +1,18 @@
 import { useEffect, useRef } from "react";
 import { Accelerometer } from "expo-sensors";
 
-export function useSecousse(onSecousse, seuil = 1.8) {
-  const derniere = useRef(0);
+// Appelle onShake quand l'accéléromètre détecte une secousse (au plus une fois par seconde).
+export function useShake(onShake, threshold = 1.8) {
+  const last = useRef(0);
   useEffect(() => {
     Accelerometer.setUpdateInterval(50);
-    const abonnement = Accelerometer.addListener(({ x, y, z }) => {
-      const norme = Math.sqrt(x * x + y * y + z * z);
-      if (norme > seuil && Date.now() - derniere.current > 1000) {
-        derniere.current = Date.now();
-        onSecousse();
+    const subscription = Accelerometer.addListener(({ x, y, z }) => {
+      const norm = Math.sqrt(x * x + y * y + z * z);
+      if (norm > threshold && Date.now() - last.current > 1000) {
+        last.current = Date.now();
+        onShake();
       }
     });
-    return () => abonnement.remove();
-  }, [onSecousse, seuil]);
+    return () => subscription.remove();
+  }, [onShake, threshold]);
 }

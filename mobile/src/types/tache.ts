@@ -1,4 +1,4 @@
-export type Tache = {
+export type Task = {
   id: number;
   titre: string;
   description?: string;
@@ -11,7 +11,7 @@ export type Tache = {
   date_echeance?: string | null;
 };
 
-export type EvenementTempsReel =
-  | { type: "tache_creee"; tache: Tache }
-  | { type: "tache_modifiee"; tache: Tache }
-  | { type: "tache_supprimee"; tache: { id: number } };
+export type RealTimeEvent =
+  | { type: "tache_creee"; task: Task }
+  | { type: "tache_modifiee"; task: Task }
+  | { type: "tache_supprimee"; task: { id: number } };

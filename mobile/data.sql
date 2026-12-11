@@ -3,12 +3,12 @@ INSERT INTO
 VALUES (
         'Jonh Doe',
         'jonh.doe@example.com',
-        'motdepasse_hash'
+        '$2b$10$9blhA7aDF9z2WEWPANQm4e04Puc2mEvgJlGV8OFuAjbn5hNcUjdXy'
     ),
     (
         'Jeanne Doe',
         'jeannedoe@mail.com',
-        'mpd_hash'
+        '$2b$10$AdM4W0.rS9pdrpDHe8x5nOkbStBh85LeKt5vcI1FBL/vf/81bPR1i'
     );
 
 INSERT INTO

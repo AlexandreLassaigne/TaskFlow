@@ -1,4 +1,4 @@
-import { create } from "@/services/api";
+import { createTask } from "@/services/api";
 import { COULEURS } from "@/styles/couleurs";
 import { useState } from "react";
 import {
@@ -18,22 +18,26 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import * as Location from "expo-location";
 import { LocationType } from "@/types/location";
-import { formaterDate, versMysql } from "@/utils/date";
+import { formatDate, toMysqlFormat } from "@/utils/date";
 import {
   askPermissionNotifications,
   scheduleReminder,
   saveReminder,
 } from "@/services/notification";
 
+// Écran d'ajout d'une tâche avec lieu et échéance optionnels.
 export default function AjouterScreen(props: { navigation: any }) {
-  const [envoiEnCours, setEnvoiEnCours] = useState(false);
-  const [titre, setTitre] = useState("");
-  const [categorie, setCategory] = useState("");
+  const [sending, setSending] = useState(false);
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
   const [location, setLocation] = useState<LocationType | null>(null);
-  const [echeance, setEcheance] = useState<Date | null>(null);
+  const [deadline, setDeadline] = useState<Date | null>(null);
+  const [possibleReminder, setPossibleReminder] = useState(false);
+  const [pickerStart, setPickerStart] = useState<Date>(new Date());
   const [modePicker, setModePicker] = useState<"date" | "time" | null>(null);
-  const [notifAutorisee, setNotifAutorisee] = useState(false);
+  const [notifAuthorized, setNotifAuthorized] = useState(false);
 
+  // Récupère la position actuelle et son adresse pour l'associer à la tâche.
   async function getLocation() {
     if (!(await askPermissionPosition())) return;
     try {
@@ -59,72 +63,73 @@ export default function AjouterScreen(props: { navigation: any }) {
     }
   }
 
-  async function choisirEcheance() {
-    setNotifAutorisee(await askPermissionNotifications());
+  // Demande l'autorisation des notifications puis ouvre le sélecteur de date.
+  async function chooseDeadline() {
+    setNotifAuthorized(await askPermissionNotifications());
+    setPickerStart(new Date(Date.now() + 2 * 3600000));
     setModePicker("date");
   }
 
-  function onChangeEcheance(event: DateTimePickerEvent, date?: Date) {
+  // Enregistre la date choisie et passe au choix de l'heure sur Android.
+  function onChangeDeadline(event: DateTimePickerEvent, date?: Date) {
     if (event.type === "dismissed" || !date) return setModePicker(null);
-    setEcheance(date);
+    setDeadline(date);
+    setPossibleReminder(date.getTime() - 3600000 > Date.now());
     if (Platform.OS === "android")
       setModePicker(modePicker === "date" ? "time" : null);
   }
 
-  async function handleAjouterTache() {
-    if (titre.trim() === "")
+  // Crée la tâche via l'API, programme son rappel si possible puis revient à la liste.
+  async function handleAddTask() {
+    if (title.trim() === "")
       return Alert.alert("Champ requis", "Veuillez saisir un nom de tâche.");
-    setEnvoiEnCours(true);
+    setSending(true);
     let tache;
     try {
-      tache = await create({
-        titre,
+      tache = await createTask({
+        titre: title,
         categorie_id: 2,
-        utilisateur_id: 1,
         latitude: location?.latitude ?? null,
         longitude: location?.longitude ?? null,
         adresse: location?.adresse ?? null,
-        date_echeance: echeance ? versMysql(echeance) : null,
+        date_echeance: deadline ? toMysqlFormat(deadline) : null,
       });
-    } catch (e: any) {
-      console.warn("Création :", e?.response?.data ?? e?.message);
-      setEnvoiEnCours(false);
+    } catch {
+      setSending(false);
       return Alert.alert("Erreur", "La tâche n'a pas pu être créée");
     }
 
     // Le rappel ne doit jamais empêcher la création
-    if (echeance && notifAutorisee) {
+    if (deadline && notifAuthorized) {
       try {
         const notificationId = await scheduleReminder({
           id: tache.id,
-          titre,
-          date_echeance: echeance,
+          title,
+          date_echeance: deadline,
         });
         if (notificationId) await saveReminder(tache.id, notificationId);
-      } catch (e: any) {
-        console.warn("Rappel :", e?.message);
+      } catch {
         Alert.alert(
           "Rappel",
           "La tâche est créée, mais le rappel n'a pas pu être programmé.",
         );
       }
     }
-    setEnvoiEnCours(false);
+    setSending(false);
     props.navigation.goBack();
   }
 
-  const rappelPossible = echeance && echeance.getTime() - 3600000 > Date.now();
-  const statuts = [
+  const status = [
     location && `✓ Lieu : ${location.adresse}`,
-    echeance &&
-      (notifAutorisee && rappelPossible
+    deadline &&
+      (notifAuthorized && possibleReminder
         ? "✓ Rappel programmé 1 h avant"
         : "⚠ Pas de rappel"),
   ]
     .filter(Boolean)
     .join(" · ");
 
-  if (envoiEnCours) {
+  if (sending) {
     return <ActivityIndicator size="large" />;
   }
   return (
@@ -132,30 +137,30 @@ export default function AjouterScreen(props: { navigation: any }) {
       <TextInput
         placeholder="Nom de la tâche"
         style={styles.input}
-        value={titre}
-        onChangeText={setTitre}
+        value={title}
+        onChangeText={setTitle}
       />
       <TextInput
         placeholder="Catégorie"
         style={styles.input}
-        value={categorie}
+        value={category}
         onChangeText={setCategory}
       />
       <Button
         title={
-          echeance
-            ? `📅 Échéance : ${formaterDate(echeance)}`
+          deadline
+            ? `📅 Échéance : ${formatDate(deadline)}`
             : "📅 Ajouter une échéance"
         }
         color={COULEURS.accent}
-        onPress={choisirEcheance}
+        onPress={chooseDeadline}
       />
       {modePicker && (
         <DateTimePicker
-          value={echeance ?? new Date(Date.now() + 2 * 3600000)}
+          value={deadline ?? pickerStart}
           mode={Platform.OS === "ios" ? "datetime" : modePicker}
-          minimumDate={new Date()}
-          onChange={onChangeEcheance}
+          minimumDate={pickerStart}
+          onChange={onChangeDeadline}
         />
       )}
       {Platform.OS === "ios" && modePicker && (
@@ -170,12 +175,12 @@ export default function AjouterScreen(props: { navigation: any }) {
           color={COULEURS.accent}
           onPress={getLocation}
         />
-        {statuts !== "" && <Text style={styles.statut}>{statuts}</Text>}
+        {status !== "" && <Text style={styles.statut}>{status}</Text>}
         <Button
           title="Ajouter la tâche"
           color={COULEURS.primaire}
-          onPress={handleAjouterTache}
-          disabled={titre.trim() === "" || envoiEnCours}
+          onPress={handleAddTask}
+          disabled={title.trim() === "" || sending}
         />
       </View>
     </SafeAreaView>

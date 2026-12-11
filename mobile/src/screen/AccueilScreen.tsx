@@ -1,4 +1,4 @@
-import TacheCard from "@/components/Tachecard";
+import TacheCard from "@/components/TaskCard";
 import { COULEURS } from "@/styles/couleurs";
 import { useCallback, useRef, useState } from "react";
 import {
@@ -8,100 +8,150 @@ import {
   FlatList,
   Button,
   ActivityIndicator,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { deleteTache, getAllTaches, updateTache } from "@/services/api";
-import { Tache, EvenementTempsReel } from "@/types/tache";
+import { deleteTask, getAllTasks, updateTask } from "@/services/api";
+import { Task, RealTimeEvent } from "@/types/tache";
 import { useFocusEffect } from "@react-navigation/native";
-import { useSecousse } from "@/hooks/useSecousse";
+import { useShake } from "@/hooks/useSecousse";
 import { useRealTime } from "@/hooks/useRealTime";
 import { useOpenNotification } from "@/hooks/useOpenNotification";
 import { cancelReminder } from "@/services/notification";
 
+// Écran d'accueil qui affiche la liste des tâches de l'utilisateur.
 export default function AccueilScreen({ navigation }: any) {
-  const [taches, setTaches] = useState<Tache[]>([]);
-  const [chargement, setChargement] = useState<boolean>(true);
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(false);
-  const [bandeau, setBandeau] = useState<string | null>(null);
-  const minuteurBandeau = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+  const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const chargerTaches = useCallback(async () => {
+  // Charge les tâches depuis l'API et gère l'état d'erreur.
+  const loadTasks = useCallback(async () => {
     try {
-      setErreur(null);
-      setTaches(await getAllTaches());
+      setError(null);
+      setTasks(await getAllTasks());
     } catch {
-      setErreur("Erreur de chargement");
+      setError("Erreur de chargement");
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      chargerTaches().finally(() => setChargement(false));
-    }, [chargerTaches]),
+      loadTasks().finally(() => setLoading(false));
+    }, [loadTasks]),
   );
 
-  async function onRefresh() {
+  // Recharge la liste quand l'utilisateur tire vers le bas.
+  const onRefresh = async () => {
     setRefresh(true);
-    const data = await getAllTaches();
+    await loadTasks();
     setRefresh(false);
-  }
+  };
 
-  const afficherBandeau = useCallback((texte: string) => {
-    setBandeau(texte);
-    if (minuteurBandeau.current) clearTimeout(minuteurBandeau.current);
-    minuteurBandeau.current = setTimeout(() => setBandeau(null), 2000);
+  // Affiche un bandeau d'information pendant 2 secondes.
+  const showBanner = useCallback((text: string) => {
+    setBanner(text);
+    if (bannerTimer.current) clearTimeout(bannerTimer.current);
+    bannerTimer.current = setTimeout(() => setBanner(null), 2000);
   }, []);
 
-  const rafraichir = useCallback(async () => {
-    await chargerTaches();
-    afficherBandeau("↻ Secousse détectée — liste rafraîchie");
-  }, [chargerTaches, afficherBandeau]);
-  useSecousse(rafraichir);
+  // Recharge la liste après une secousse et affiche un bandeau.
+  const refreshTasks = useCallback(async () => {
+    await loadTasks();
+    showBanner("↻ Secousse détectée — liste rafraîchie");
+  }, [loadTasks, showBanner]);
+  useShake(refreshTasks);
 
   useOpenNotification(navigation);
 
-  const appliquerEvenement = useCallback((ev: EvenementTempsReel) => {
+  // Met à jour la liste selon l'événement temps réel reçu (création, modification ou suppression).
+  const applyRealTimeEvent = useCallback((ev: RealTimeEvent) => {
     switch (ev.type) {
       case "tache_creee":
-        setTaches((prev) =>
-          prev.some((t) => t.id === ev.tache.id) ? prev : [ev.tache, ...prev],
+        setTasks((prev) =>
+          prev.some((t) => t.id === ev.task.id) ? prev : [ev.task, ...prev],
         );
         break;
       case "tache_modifiee":
-        setTaches((prev) =>
-          prev.map((t) => (t.id === ev.tache.id ? { ...t, ...ev.tache } : t)),
+        setTasks((prev) =>
+          prev.map((t) => (t.id === ev.task.id ? { ...t, ...ev.task } : t)),
         );
-        if (ev.tache.terminee) cancelReminder(ev.tache.id);
+        if (ev.task.terminee) cancelReminder(ev.task.id);
         break;
       case "tache_supprimee":
-        setTaches((prev) => prev.filter((t) => t.id !== ev.tache.id));
-        cancelReminder(ev.tache.id);
+        setTasks((prev) => prev.filter((t) => t.id !== ev.task.id));
+        cancelReminder(ev.task.id);
         break;
     }
   }, []);
-  const connecte = useRealTime(appliquerEvenement);
+  const isConnected = useRealTime(applyRealTimeEvent);
 
-  const handleDelete = async (id: number) => {
-    setTaches((prev) => prev.filter((t) => t.id !== id));
-    await cancelReminder(id);
-    deleteTache(id).catch(() => chargerTaches());
-  };
-
-  const handleCheck = async (id: number) => {
-    const terminee = !taches.find((t) => t.id === id)?.terminee;
-    setTaches((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, terminee } : t)),
+  // Demande confirmation avant de supprimer une tâche.
+  const confirmDelete = (id: number) => {
+    const title = tasks.find((t) => t.id === id)?.titre;
+    Alert.alert(
+      "Supprimer la tâche ?",
+      `« ${title} » sera définitivement supprimée. Cette action est irréversible.`,
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: () => removeTask(id),
+        },
+      ],
     );
-    if (terminee) await cancelReminder(id);
-    updateTache(id, { terminee }).catch(() => chargerTaches());
   };
 
-  if (chargement) {
-    return <ActivityIndicator size="large" />;
+  // Retire la tâche de la liste, annule son rappel puis la supprime via l'API.
+  const removeTask = async (id: number) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    await cancelReminder(id);
+    try {
+      await deleteTask(id);
+    } catch {
+      Alert.alert("Erreur", "La suppression a échoué.");
+      loadTasks();
+    }
+  };
+  // Inverse le statut terminé d'une tâche et l'enregistre via l'API.
+  const handleCheck = async (id: number) => {
+    const isDone = !tasks.find((t) => t.id === id)?.terminee;
+    setTasks((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, terminee: isDone } : t)),
+    );
+    if (isDone) await cancelReminder(id);
+    updateTask(id, { terminee: isDone }).catch(() => {
+      Alert.alert("Erreur", "Impossible de modifier la tâche.");
+      loadTasks();
+    });
+  };
+
+  // Relance le chargement des tâches après une erreur.
+  const retry = () => {
+    setLoading(true);
+    loadTasks().finally(() => setLoading(false));
+  };
+
+  if (loading) {
+    return (
+      <ActivityIndicator
+        size="large"
+        color={COULEURS.primaire}
+        style={styles.centre}
+      />
+    );
   }
-  if (erreur) {
-    return <Text style={{ color: "red" }}>{erreur}</Text>;
+  if (error) {
+    return (
+      <SafeAreaView style={[styles.container, styles.centre]}>
+        <Text style={styles.erreur}>Impossible de charger vos tâches.</Text>
+        <Button title="Réessayer" color={COULEURS.primaire} onPress={retry} />
+      </SafeAreaView>
+    );
   }
   return (
     <SafeAreaView style={styles.container}>
@@ -112,12 +162,12 @@ export default function AccueilScreen({ navigation }: any) {
       <Text
         style={[
           styles.statut,
-          { backgroundColor: connecte ? "#E3F5E6" : "#FDECEC" },
+          { backgroundColor: isConnected ? "#E3F5E6" : "#FDECEC" },
         ]}
       >
-        {connecte ? "● Temps réel connecté" : "○ Reconnexion…"}
+        {isConnected ? "● Temps réel connecté" : "○ Reconnexion…"}
       </Text>
-      {bandeau && <Text style={styles.bandeau}>{bandeau}</Text>}
+      {banner && <Text style={styles.bandeau}>{banner}</Text>}
       <View style={styles.button}>
         <Button
           title="Ajouter une tâche"
@@ -126,12 +176,12 @@ export default function AccueilScreen({ navigation }: any) {
         />
       </View>
       <FlatList
-        data={taches}
-        renderItem={({ item }: { item: Tache }) => (
+        data={tasks}
+        renderItem={({ item }: { item: Task }) => (
           <TacheCard
             item={{
               ...item,
-              onDelete: handleDelete,
+              onDelete: confirmDelete,
               onCheck: handleCheck,
               onClick: () => navigation.navigate("Detail", { task: item }),
               id: item.id,
@@ -144,6 +194,9 @@ export default function AccueilScreen({ navigation }: any) {
         refreshing={refresh}
         onRefresh={onRefresh}
         keyExtractor={(item) => item.id.toString()}
+        ListEmptyComponent={
+          <Text style={styles.vide}>Aucune tâche pour le moment.</Text>
+        }
       />
     </SafeAreaView>
   );
@@ -153,6 +206,22 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COULEURS.muted,
+  },
+  centre: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  erreur: {
+    fontSize: 16,
+    color: "#C62828",
+  },
+  vide: {
+    textAlign: "center",
+    marginTop: 40,
+    fontSize: 15,
+    color: COULEURS.fond,
   },
   header: {
     padding: 20,
